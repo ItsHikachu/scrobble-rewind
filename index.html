@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17132e">
+<title>Scrobble Rewind</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a gig-poster story. One full-screen colour field per slide, swiped sideways, big left-aligned numerals. */
+:root{
+  --ink:#17132e; --paper:#f6efe1; --coral:#ff5a3c; --saffron:#ffc531; --cobalt:#2b4bff;
+  --display:"Bricolage Grotesque","Arial Narrow",Impact,sans-serif;
+  --body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#0c0a1c;color:var(--paper);font-family:var(--body);font-size:16px;line-height:1.45;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+h1,h2{font-family:var(--display);font-weight:800;line-height:.95;letter-spacing:-.02em;text-wrap:balance}
+.num{font-family:var(--display);font-weight:800;letter-spacing:-.03em;line-height:.9;font-variant-numeric:tabular-nums}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#app{height:100%;max-width:480px;margin:0 auto;position:relative;overflow:hidden;background:var(--ink)}
+
+/* setup + loading */
+.panel{height:100%;overflow-y:auto;padding:max(28px,env(safe-area-inset-top)) 24px max(28px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:20px;background:var(--ink)}
+.panel h1{font-size:clamp(44px,14vw,64px);color:var(--saffron)}
+.panel p{max-width:36ch;opacity:.9}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
+.field input{background:transparent;border:2px solid var(--paper);border-radius:10px;padding:13px 14px;font-size:17px;width:100%}
+.field input::placeholder{color:var(--paper);opacity:.4}
+.btn{border:0;border-radius:999px;padding:15px 22px;font-weight:600;font-size:17px;background:var(--saffron);color:var(--ink);cursor:pointer}
+.btn.ghost{background:transparent;color:inherit;border:2px solid currentColor}
+.btn.small{padding:10px 16px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:default}
+.steps{padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px;opacity:.9}
+.steps a,.panel a{color:var(--saffron)}
+.err{background:var(--coral);color:var(--ink);padding:12px 14px;border-radius:10px;font-weight:600}
+.bar{height:10px;border-radius:99px;background:rgba(246,239,225,.18);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--saffron);transition:width .3s}
+.spin{width:88px;height:88px;border-radius:50%;background:repeating-radial-gradient(circle,var(--paper) 0 2px,var(--ink) 2px 7px);border:3px solid var(--paper);animation:spin 2.4s linear infinite;position:relative}
+.spin::after{content:"";position:absolute;inset:30px;border-radius:50%;background:var(--coral)}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* story */
+#story{height:100%;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#story::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;min-width:0;height:100%;scroll-snap-align:start;scroll-snap-stop:always;position:relative;overflow:hidden;
+  padding:calc(max(18px,env(safe-area-inset-top)) + 34px) 24px calc(max(18px,env(safe-area-inset-bottom)) + 14px);
+  display:flex;flex-direction:column;gap:16px;background:var(--bg);color:var(--fg)}
+.slide>*{position:relative;z-index:1}
+.slide::before{content:"";position:absolute;z-index:0;width:120vmin;max-width:560px;aspect-ratio:1;right:-38%;bottom:-22%;border-radius:50%;
+  background:repeating-radial-gradient(circle,var(--fg) 0 1.5px,transparent 1.5px 11px);opacity:.13;pointer-events:none}
+.t-ink{--bg:var(--ink);--fg:var(--paper);--ac:var(--saffron)}
+.t-coral{--bg:var(--coral);--fg:var(--ink);--ac:var(--paper)}
+.t-saffron{--bg:var(--saffron);--fg:var(--ink);--ac:var(--cobalt)}
+.t-cobalt{--bg:var(--cobalt);--fg:var(--paper);--ac:var(--saffron)}
+.t-paper{--bg:var(--paper);--fg:var(--ink);--ac:var(--coral)}
+.kicker{font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase}
+.slide h2{font-size:clamp(34px,10.5vw,50px)}
+.big{font-size:clamp(72px,25vw,124px);color:var(--ac)}
+.mid{font-size:clamp(40px,13vw,60px);color:var(--ac)}
+.lede{font-size:18px;max-width:30ch}
+.note{font-size:13px;opacity:.75;max-width:40ch}
+.grow{flex:1;min-height:0}
+.push{margin-top:auto}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px}
+.facts div{border-top:2px solid var(--fg);padding-top:8px;min-width:0}
+.facts b{display:block;font-family:var(--display);font-weight:800;font-size:26px;line-height:1.05;overflow-wrap:anywhere}
+.facts span{font-size:13px;opacity:.8}
+.rank{list-style:none;padding:0;display:flex;flex-direction:column;gap:10px;min-height:0}
+.rank li{display:grid;grid-template-columns:26px 52px 1fr auto;gap:12px;align-items:center;min-width:0}
+.rank.noart li{grid-template-columns:26px 1fr auto}
+.rank .n{font-family:var(--display);font-weight:800;font-size:24px}
+.rank img,.rank .ph{width:52px;height:52px;border-radius:6px;object-fit:cover;background:var(--fg);opacity:1}
+.rank .ph{opacity:.2}
+.rank .tt{min-width:0}
+.rank .tt b{display:block;font-weight:600;font-size:17px;line-height:1.2;overflow-wrap:anywhere}
+.rank .tt span{display:block;font-size:13px;opacity:.8;overflow-wrap:anywhere}
+.rank .c{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rank li:first-child .tt b{font-family:var(--display);font-weight:800;font-size:24px}
+.cols{display:flex;align-items:flex-end;gap:4px;height:150px}
+.cols div{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%}
+.cols i{display:block;width:100%;background:var(--fg);border-radius:3px 3px 0 0;min-height:2px}
+.cols .pk i{background:var(--ac)}
+.cols span{font-size:10px;font-weight:600;opacity:.8}
+.hbars{display:flex;flex-direction:column;gap:12px}
+.hbars .row{display:flex;flex-direction:column;gap:4px}
+.hbars .lab{display:flex;justify-content:space-between;gap:10px;font-weight:600}
+.hbars .lab b{font-family:var(--display);font-weight:800;font-size:22px;line-height:1.1;overflow-wrap:anywhere}
+.hbars .tr{height:12px;background:color-mix(in srgb,var(--fg) 18%,transparent);border-radius:99px;overflow:hidden}
+.hbars .tr i{display:block;height:100%;background:var(--ac);border-radius:99px}
+.card{background:var(--fg);color:var(--bg);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;transform:rotate(-1.5deg);box-shadow:8px 8px 0 var(--ac)}
+.card img{width:100%;aspect-ratio:1.6;object-fit:cover;border-radius:10px}
+.card h2{font-size:clamp(30px,9vw,42px)}
+.card .facts div{border-color:var(--bg)}
+.card .facts b{font-size:21px}
+svg.spark{width:100%;height:150px;display:block;overflow:visible}
+.tm{list-style:none;padding:0;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+.tm li{display:grid;grid-template-columns:64px 1fr;gap:12px;border-top:2px solid var(--fg);padding-top:8px}
+.tm .y{font-family:var(--display);font-weight:800;font-size:24px}
+.tm b{display:block;font-weight:600;overflow-wrap:anywhere}
+.tm span{font-size:13px;opacity:.8}
+.guess{display:flex;flex-direction:column;gap:14px}
+.guess input[type=range]{width:100%;accent-color:var(--ac);height:36px}
+.recap{overflow-y:auto;align-content:start;display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;font-size:14px}
+.recap h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;font-weight:600;opacity:.75;margin-bottom:4px}
+.recap ol{padding-left:18px;display:flex;flex-direction:column;gap:2px}
+.recap li{overflow-wrap:anywhere;font-weight:600}
+.recap .v{font-family:var(--display);font-weight:800;font-size:26px;color:var(--ac);line-height:1}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.demo{position:absolute;z-index:3;right:12px;bottom:calc(max(10px,env(safe-area-inset-bottom)));font-size:11px;font-weight:600;background:var(--ink);color:var(--paper);padding:4px 9px;border-radius:99px}
+#ticks{position:absolute;z-index:4;top:max(10px,env(safe-area-inset-top));left:14px;right:14px;display:flex;gap:4px;pointer-events:none}
+#ticks i{flex:1;height:4px;border-radius:9px;background:rgba(128,128,128,.45)}
+#ticks i.on{background:#fff;mix-blend-mode:difference}
+.slide.on .rise{animation:rise .55s cubic-bezier(.2,.8,.2,1) both}
+.slide.on .rise:nth-child(2){animation-delay:.07s}.slide.on .rise:nth-child(3){animation-delay:.14s}.slide.on .rise:nth-child(4){animation-delay:.21s}.slide.on .rise:nth-child(5){animation-delay:.28s}
+@keyframes rise{from{opacity:0;transform:translateY(22px)}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="ticks" hidden></div>
+
+  <section class="panel" id="setup">
+    <h1>Scrobble Rewind</h1>
+    <p>Your last 365 days on Last.fm as a swipeable year in review, with a listening age.</p>
+    <div class="err" id="err" hidden></div>
+    <form id="form" style="display:flex;flex-direction:column;gap:16px">
+      <div class="field"><label for="user">Last.fm username</label>
+        <input id="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="your-username"></div>
+      <div class="field"><label for="key">Last.fm API key</label>
+        <input id="key" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="32 characters" inputmode="text"></div>
+      <button class="btn" type="submit">Build my rewind</button>
+    </form>
+    <button class="btn ghost small" id="demoBtn" type="button" style="align-self:flex-start">See a demo with made-up data</button>
+    <div>
+      <p style="font-weight:600;margin-bottom:8px">Getting a key takes about a minute</p>
+      <ol class="steps">
+        <li>Open <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">last.fm/api/account/create</a> while signed in.</li>
+        <li>Type any application name. Leave the other boxes empty.</li>
+        <li>Copy the API key it shows you and paste it above.</li>
+      </ol>
+    </div>
+    <p class="note">The key and username stay in this browser. This page talks only to Last.fm for your plays and to MusicBrainz for album release years.</p>
+  </section>
+
+  <section class="panel" id="loading" hidden style="justify-content:center">
+    <div class="spin"></div>
+    <h1 style="font-size:clamp(34px,10vw,46px)" id="loadTitle">Pulling your scrobbles</h1>
+    <div class="bar"><i id="loadBar"></i></div>
+    <p id="loadText">Starting up.</p>
+  </section>
+
+  <main id="story" hidden tabindex="0" aria-label="Your year in review. Swipe or use arrow keys."></main>
+</div>
+
+<script>
+"use strict";
+/* ---------- small helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Math.round(n).toLocaleString();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const LS = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k){ try { localStorage.removeItem(k); } catch {} }
+};
+const DAY = 86400, YEAR = 365 * DAY;
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const DOWS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const SEP = "\u0001";
+const safeImg = u => (typeof u === "string" && u.startsWith("https://")) ? u : "";
+async function pool(items, n, fn){
+  let i = 0;
+  await Promise.all(Array.from({length: Math.min(n, items.length)}, async () => {
+    while (i < items.length) { const k = i++; await fn(items[k], k); }
+  }));
+}
+
+/* ---------- Last.fm ---------- */
+const API = "https://ws.audioscrobbler.com/2.0/";
+let KEY = "", USER = "";
+class LfmError extends Error { constructor(code, msg){ super(msg); this.code = code; } }
+async function lfm(method, params = {}, tries = 4){
+  const q = new URLSearchParams({method, api_key: KEY, format: "json", ...params});
+  for (let t = 0; ; t++) {
+    try {
+      const r = await fetch(API + "?" + q);
+      const j = await r.json();
+      if (j && j.error) {
+        if ([6, 10, 17, 26].includes(j.error)) throw new LfmError(j.error, j.message);
+        throw new Error(j.message || "Last.fm error " + j.error);
+      }
+      return j;
+    } catch (e) {
+      if (e instanceof LfmError || t >= tries - 1) throw e;
+      await sleep(700 * (t + 1) ** 2);
+    }
+  }
+}
+function explain(e){
+  if (e instanceof LfmError) {
+    if (e.code === 10 || e.code === 26) return "Last.fm rejected that API key. Check that you pasted the API key and not the shared secret.";
+    if (e.code === 6) return "Last.fm has no user with that name. Check the spelling.";
+    if (e.code === 17) return "That profile hides its recent listening. In Last.fm settings, open Privacy and turn off Hide recent listening information, then try again.";
+  }
+  return "Could not reach Last.fm (" + (e.message || "network error") + "). Check your connection and try again.";
+}
+async function fetchScrobbles(from, to, onProgress){
+  const base = {user: USER, from, to, limit: 1000};
+  const out = [];
+  const take = j => {
+    let tr = j.recenttracks?.track || [];
+    if (!Array.isArray(tr)) tr = [tr];
+    for (const x of tr) {
+      if (!x.date) continue; // the track playing right now has no timestamp yet
+      const img = safeImg((x.image || []).find(i => i.size === "extralarge")?.["#text"] || "");
+      out.push({a: x.artist?.["#text"] || x.artist?.name || "", t: x.name || "", l: x.album?.["#text"] || "", d: +x.date.uts, i: img});
+    }
+  };
+  const first = await lfm("user.getrecenttracks", {...base, page: 1});
+  take(first);
+  const pages = +(first.recenttracks?.["@attr"]?.totalPages || 1);
+  let done = 1; onProgress(done, pages);
+  const rest = []; for (let p = 2; p <= pages; p++) rest.push(p);
+  await pool(rest, 3, async p => { take(await lfm("user.getrecenttracks", {...base, page: p})); onProgress(++done, pages); });
+  out.sort((x, y) => x.d - y.d);
+  return out;
+}
+
+/* ---------- analysis (pure) ---------- */
+function analyze(sc, from, to){
+  const artists = new Map(), tracks = new Map(), albums = new Map(), img = new Map();
+  const byMonth = new Map(), byHour = Array(24).fill(0), byDow = Array(7).fill(0), byDay = new Map();
+  const monthArtist = new Map();
+  const bump = (m, k, by = 1) => m.set(k, (m.get(k) || 0) + by);
+  for (const s of sc) {
+    bump(artists, s.a);
+    const tk = s.a + SEP + s.t; bump(tracks, tk);
+    if (s.l) { const ak = s.a + SEP + s.l; bump(albums, ak); if (s.i && !img.has(ak)) img.set(ak, s.i); }
+    if (s.i && !img.has(tk)) img.set(tk, s.i);
+    if (s.i && !img.has("A" + SEP + s.a)) img.set("A" + SEP + s.a, s.i);
+    const dt = new Date(s.d * 1000);
+    const mk = dt.getFullYear() * 12 + dt.getMonth();
+    bump(byMonth, mk); byHour[dt.getHours()]++; byDow[dt.getDay()]++;
+    bump(byDay, dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0"));
+    if (!monthArtist.has(mk)) monthArtist.set(mk, new Map());
+    bump(monthArtist.get(mk), s.a);
+  }
+  const top = (m, n) => [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, n);
+  const topArtists = top(artists, 50).map(([name, plays]) => ({name, plays, img: img.get("A" + SEP + name) || ""}));
+  const topTracks = top(tracks, 150).map(([k, plays]) => { const [artist, name] = k.split(SEP); return {artist, name, plays, img: img.get(k) || ""}; });
+  const topAlbums = top(albums, 100).map(([k, plays]) => { const [artist, name] = k.split(SEP); return {artist, name, plays, img: img.get(k) || ""}; });
+
+  // months in window order
+  const months = [...byMonth.entries()].sort((x, y) => x[0] - y[0]).map(([k, plays]) => ({k, label: MONTHS[k % 12], year: Math.floor(k / 12), plays}));
+  const peakMonth = months.reduce((b, m) => m.plays > (b?.plays || 0) ? m : b, null);
+  // days
+  const days = [...byDay.entries()].sort();
+  const busiest = days.reduce((b, d) => d[1] > (b?.[1] || 0) ? d : b, null);
+  let streak = 0, best = 0, prev = null;
+  for (const [d] of days) {
+    const t = Date.parse(d + "T12:00:00");
+    streak = (prev !== null && Math.round((t - prev) / 864e5) === 1) ? streak + 1 : 1;
+    if (streak > best) best = streak; prev = t;
+  }
+  const peakHour = byHour.indexOf(Math.max(...byHour));
+  const peakDow = byDow.indexOf(Math.max(...byDow));
+
+  // top song journey, weekly
+  let journey = null;
+  if (topTracks[0]) {
+    const tt = topTracks[0], weeks = Array(53).fill(0); let firstPlay = 0;
+    for (const s of sc) if (s.a === tt.artist && s.t === tt.name) { weeks[Math.min(52, Math.floor((s.d - from) / (7 * DAY)))]++; if (!firstPlay) firstPlay = s.d; }
+    const pk = weeks.indexOf(Math.max(...weeks));
+    journey = {weeks, firstPlay, peakWeek: pk, peakPlays: weeks[pk], peakStart: from + pk * 7 * DAY};
+  }
+  // top artist card
+  let card = null;
+  if (topArtists[0]) {
+    const A = topArtists[0].name, tks = new Map(), dset = new Set(), mset = new Map(); let first = 0;
+    for (const s of sc) if (s.a === A) {
+      bump(tks, s.t); const dt = new Date(s.d * 1000); dset.add(dt.toDateString()); bump(mset, dt.getFullYear() * 12 + dt.getMonth()); if (!first) first = s.d;
+    }
+    const bt = top(tks, 1)[0], bm = top(mset, 1)[0];
+    card = {name: A, plays: topArtists[0].plays, img: topArtists[0].img, distinct: tks.size, days: dset.size, first,
+            topTrack: bt ? bt[0] : "", topTrackPlays: bt ? bt[1] : 0, peakMonth: bm ? MONTHS[bm[0] % 12] : ""};
+  }
+  // status
+  const total = sc.length;
+  const s1 = total ? (topArtists[0]?.plays || 0) / total : 0;
+  const s10 = total ? topArtists.slice(0, 10).reduce((a, x) => a + x.plays, 0) / total : 0;
+  const variety = total ? artists.size / total : 0;
+  const monthlyNo1 = new Set([...monthArtist.values()].map(m => top(m, 1)[0][0])).size;
+  let status;
+  if (s1 >= 0.25) status = {name: "Exclusive", why: `${Math.round(s1 * 100)}% of everything you played was one artist.`};
+  else if (monthlyNo1 >= 7 && months.length >= 9) status = {name: "It's complicated", why: `${monthlyNo1} different artists took your monthly number one spot.`};
+  else if (s10 >= 0.55) status = {name: "Going steady", why: `Your ten favourites made up ${Math.round(s10 * 100)}% of your plays.`};
+  else if (variety >= 0.2) status = {name: "Playing the field", why: `You played ${fmt(artists.size)} different artists, roughly a new name every ${Math.max(1, Math.round(1 / variety))} plays.`};
+  else status = {name: "Open relationship", why: `Your top ten held ${Math.round(s10 * 100)}% of your plays and ${fmt(artists.size)} other artists shared the rest.`};
+
+  return {from, to, total, nArtists: artists.size, nTracks: tracks.size, nAlbums: albums.size, topArtists, topTracks, topAlbums,
+          months, peakMonth, busiest, activeDays: days.length, streak: best, peakHour, peakDow, byHour, journey, card, status,
+          minutes: null, minutesKnown: 0, genres: null, timeMachine: null, age: null};
+}
+
+/* listening age: busiest five-year release window, then assume you were 16 to 21 when it came out */
+function listeningAge(yearPlays, nowYear){
+  const years = Object.keys(yearPlays).map(Number);
+  if (!years.length) return null;
+  const lo = Math.min(...years), hi = Math.max(...years);
+  let best = null;
+  for (let a = lo - 4; a <= hi; a++) {
+    let sum = 0; for (let y = a; y < a + 5; y++) sum += yearPlays[y] || 0;
+    if (!best || sum > best.sum) best = {start: a, sum};
+  }
+  // slide the window so it sits on the plays it actually caught
+  const centre = best.start + 2;
+  const age = Math.round(nowYear - centre + 18.5);
+  const decades = {};
+  let all = 0;
+  for (const y of years) { const d = Math.floor(y / 10) * 10; decades[d] = (decades[d] || 0) + yearPlays[y]; all += yearPlays[y]; }
+  return {age, start: best.start, end: best.start + 4, share: all ? best.sum / all : 0, decades, dated: all};
+}
+function cleanTitle(s){
+  return s.replace(/\s*[\(\[][^\)\]]*(deluxe|remaster|edition|expanded|anniversary|bonus|version|reissue|explicit|special|mono|stereo|complete)[^\)\]]*[\)\]]/ig, "")
+          .replace(/\s+-\s+(single|ep|remaster(ed)?( \d{4})?|deluxe.*)$/i, "").trim();
+}
+const lucene = s => s.replace(/([+\-!(){}\[\]^"~*?:\\\/]|&&|\|\|)/g, "\\$1");
+
+/* ---------- enrichment ---------- */
+async function addDurations(R){
+  const list = R.topTracks.slice(0, 100); const dur = Array(list.length).fill(0);
+  await pool(list, 4, async (t, i) => {
+    try { const j = await lfm("track.getInfo", {artist: t.artist, track: t.name, autocorrect: 1}, 2); dur[i] = (+j.track?.duration || 0) / 1000; } catch {}
+  });
+  let ks = 0, kp = 0, kn = 0;
+  list.forEach((t, i) => { if (dur[i] > 20 && dur[i] < 3600) { ks += dur[i] * t.plays; kp += t.plays; kn++; } });
+  const avg = kp ? ks / kp : 210;
+  R.minutes = (ks + (R.total - kp) * avg) / 60; R.minutesKnown = R.total ? kp / R.total : 0;
+}
+const JUNK = /^(seen live|favou?rites?|favou?rite artists?|all|albums i own|my music|spotify|under \d+ listeners|male vocalists?|female vocalists?|beautiful|awesome|love|usa?|american|british|uk|japanese|korean|\d{2,4}s?)$/;
+async function addGenres(R){
+  const score = new Map(), list = R.topArtists.slice(0, 30);
+  await pool(list, 4, async a => {
+    try {
+      const j = await lfm("artist.getTopTags", {artist: a.name, autocorrect: 1}, 2);
+      const tags = (j.toptags?.tag || []).map(t => ({n: String(t.name).toLowerCase().replace(/-/g, " ").trim(), c: +t.count || 0}))
+        .filter(t => t.n && !JUNK.test(t.n) && t.n !== a.name.toLowerCase()).slice(0, 3);
+      const sum = tags.reduce((s, t) => s + t.c, 0) || 1;
+      for (const t of tags) score.set(t.n, (score.get(t.n) || 0) + a.plays * t.c / sum);
+    } catch {}
+  });
+  const all = [...score.values()].reduce((s, v) => s + v, 0) || 1;
+  R.genres = [...score.entries()].sort((x, y) => y[1] - x[1]).slice(0, 5).map(([name, v]) => ({name, share: v / all}));
+}
+async function addTimeMachine(R, registered){
+  const out = [];
+  for (let k = 1; k <= 6; k++) {
+    const from = R.from - k * YEAR, to = R.to - k * YEAR;
+    if (to <= registered) break;
+    try {
+      const [rt, ac, tc] = await Promise.all([
+        lfm("user.getrecenttracks", {user: USER, from, to, limit: 1}, 2),
+        lfm("user.getweeklyartistchart", {user: USER, from, to, limit: 3}, 2).catch(() => null),
+        lfm("user.getweeklytrackchart", {user: USER, from, to, limit: 3}, 2).catch(() => null)
+      ]);
+      const total = +(rt.recenttracks?.["@attr"]?.total || 0);
+      if (!total) continue;
+      let a = ac?.weeklyartistchart?.artist; if (a && !Array.isArray(a)) a = [a];
+      let t = tc?.weeklytrackchart?.track; if (t && !Array.isArray(t)) t = [t];
+      out.push({ago: k, y0: new Date(from * 1000).getFullYear(), y1: new Date(to * 1000).getFullYear(), total,
+                artist: a?.[0]?.name || "", artistPlays: +(a?.[0]?.playcount || 0),
+                track: t?.[0]?.name || "", trackArtist: t?.[0]?.artist?.["#text"] || ""});
+    } catch {}
+  }
+  R.timeMachine = out;
+}
+async function addAge(R, onProgress){
+  const cache = LS.get("sr_years") || {};
+  const list = R.topAlbums.slice(0, 75), yearPlays = {};
+  let done = 0, albumPlays = R.topAlbums.reduce((s, a) => s + a.plays, 0);
+  for (const al of list) {
+    const key = (al.artist + SEP + al.name).toLowerCase();
+    let y = cache[key];
+    if (y === undefined) {
+      y = 0;
+      const q = `releasegroup:"${lucene(cleanTitle(al.name))}" AND artist:"${lucene(al.artist)}"`;
+      for (let t = 0; t < 2; t++) {
+        try {
+          const r = await fetch("https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=5&query=" + encodeURIComponent(q));
+          if (r.status === 503) { await sleep(3000); continue; }
+          const j = await r.json();
+          const ys = (j["release-groups"] || []).filter(g => g.score >= 85 && g["first-release-date"]).map(g => +g["first-release-date"].slice(0, 4)).filter(n => n > 1900);
+          if (ys.length) y = Math.min(...ys);
+          cache[key] = y; LS.set("sr_years", cache);
+          break;
+        } catch { await sleep(1500); }
+      }
+      await sleep(1100); // MusicBrainz asks for at most one request a second
+    }
+    if (y) yearPlays[y] = (yearPlays[y] || 0) + al.plays;
+    onProgress(++done, list.length);
+  }
+  const res = listeningAge(yearPlays, new Date(R.to * 1000).getFullYear());
+  R.age = res ? {...res, coverage: R.total ? res.dated / R.total : 0, albumPlays} : {age: null};
+}
+
+/* ---------- demo data (clearly invented) ---------- */
+function demoScrobbles(from, to){
+  const names = ["Harbor Static","Nine Paper Cranes","Velvet Antenna","Okapi Club","The Slow Tides","Mira Lune","Brass Orchard","Koto Sunday","Glass Pavilion","Low Tide Radio","Juniper Vale","Sable & Ash","Tin Lantern","Wren Kimura","Paper Moth","Echo Garrison","Lumen Fields","Dusty Marigold","Quiet Engines","Nori Sato Trio"];
+  const words = ["Night","Signal","Garden","Paper","Motor","Summer","Ghost","Honey","Static","River","Neon","Winter","Orbit","Velvet","Copper","Harbor"];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const lib = names.map((a, ai) => ({a, albums: [0, 1].map(k => ({l: words[(ai * 3 + k * 5) % 16] + " " + words[(ai * 7 + k * 3 + 1) % 16], tracks: Array.from({length: 6}, (_, t) => words[(ai + t * 5 + k) % 16] + " " + words[(ai * 2 + t * 3 + k * 7 + 2) % 16])}))}));
+  const out = [];
+  for (let d = from; d < to; d += 3600 * (0.4 + rnd() * 3.2)) {
+    const hr = new Date(d * 1000).getHours(); if (hr < 7 && rnd() < 0.9) continue;
+    const ar = lib[Math.floor(Math.pow(rnd(), 2.6) * lib.length)];
+    const al = ar.albums[rnd() < 0.7 ? 0 : 1];
+    out.push({a: ar.a, l: al.l, t: al.tracks[Math.floor(Math.pow(rnd(), 2) * 6)], d: Math.floor(d), i: ""});
+  }
+  return out;
+}
+function demoEnrich(R){
+  R.minutes = R.total * 3.6; R.minutesKnown = 1;
+  R.genres = [["dream pop", .31], ["city pop", .24], ["jazz fusion", .19], ["shoegaze", .15], ["trip hop", .11]].map(([name, share]) => ({name, share}));
+  R.timeMachine = [1, 2, 3].map(k => ({ago: k, y0: new Date((R.from - k * YEAR) * 1000).getFullYear(), y1: new Date((R.to - k * YEAR) * 1000).getFullYear(), total: R.total - k * 730, artist: R.topArtists[k * 2].name, artistPlays: 400 - k * 60, track: R.topTracks[k * 3].name, trackArtist: R.topTracks[k * 3].artist}));
+  const yp = {}; R.topAlbums.forEach((a, i) => { const y = [1998, 2001, 1999, 2019, 1997, 2000, 2023, 1984, 2002, 2011][i % 10]; yp[y] = (yp[y] || 0) + a.plays; });
+  const res = listeningAge(yp, new Date(R.to * 1000).getFullYear());
+  R.age = {...res, coverage: res.dated / R.total};
+}
+
+/* ---------- rendering ---------- */
+const dstr = (uts, o = {month: "short", day: "numeric"}) => new Date(uts * 1000).toLocaleDateString(undefined, o);
+const hourLabel = h => `${((h + 11) % 12) + 1} ${h < 12 ? "am" : "pm"}`;
+const art = (u, big) => u ? `<img src="${esc(u)}" alt="" loading="lazy">` : (big ? "" : `<div class="ph"></div>`);
+function rankList(items, sub){
+  return `<ol class="rank rise">` + items.map((x, i) => `<li><span class="n">${i + 1}</span>${art(x.img)}<div class="tt"><b>${esc(x.name)}</b>${sub ? `<span>${esc(sub(x))}</span>` : ""}</div><span class="c">${fmt(x.plays)} plays</span></li>`).join("") + `</ol>`;
+}
+function minutesHTML(R){
+  if (R.minutes == null) return `<p class="lede rise">Working out your listening time.</p>`;
+  const m = R.minutes;
+  return `<p class="kicker rise">Roughly</p><div class="num mid rise">${fmt(m)}</div><p class="lede rise">minutes of music. That is about ${(m / 1440).toFixed(1)} full days.</p>
+  <p class="note">Estimate. Last.fm gave real track lengths for ${Math.round(R.minutesKnown * 100)}% of your plays. The rest use your average track length.</p>`;
+}
+function genresHTML(R){
+  if (!R.genres) return `<p class="lede">Reading the tags on your top artists.</p>`;
+  if (!R.genres.length) return `<p class="lede">Last.fm had no usable tags for your top artists.</p>`;
+  const mx = R.genres[0].share;
+  return `<div class="hbars rise">` + R.genres.map((g, i) => `<div class="row"><div class="lab"><b>${i + 1}. ${esc(g.name)}</b><span>${Math.round(g.share * 100)}%</span></div><div class="tr"><i style="width:${Math.max(4, g.share / mx * 100)}%"></i></div></div>`).join("") + `</div>
+  <p class="note push">Built from the community tags on your 30 most played artists, weighted by plays.</p>`;
+}
+function tmHTML(R){
+  if (!R.timeMachine) return `<p class="lede">Looking back through earlier years.</p>`;
+  if (!R.timeMachine.length) return `<p class="lede">No scrobbles before this window, so there is nothing earlier to compare yet.</p>`;
+  return `<ol class="tm rise grow">` + R.timeMachine.map(t => `<li><span class="y">${t.y0 === t.y1 ? t.y1 : "'" + String(t.y0).slice(2) + "/" + String(t.y1).slice(2)}</span><div><b>${esc(t.artist || "Top artist unavailable")}</b><span>${t.track ? "Top song: " + esc(t.track) + " by " + esc(t.trackArtist) + ". " : ""}${fmt(t.total)} scrobbles.</span></div></li>`).join("") + `</ol>
+  <p class="note">Each row is the same 365-day window, shifted back a year.</p>`;
+}
+function journeyHTML(R){
+  const j = R.journey, W = 320, H = 150, mx = Math.max(1, ...j.weeks);
+  const px = i => (i / 52 * W).toFixed(1), py = v => (H - 8 - v / mx * (H - 30)).toFixed(1);
+  const line = j.weeks.map((v, i) => `${i ? "L" : "M"}${px(i)},${py(v)}`).join("");
+  return `<svg class="spark rise" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Weekly plays of your top song">
+    <path d="${line}L${W},${H}L0,${H}Z" fill="var(--ac)" opacity=".3"/><path d="${line}" fill="none" stroke="var(--ac)" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    <line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="var(--fg)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <circle cx="${px(j.peakWeek)}" cy="${py(j.peakPlays)}" r="5" fill="var(--fg)"/></svg>
+  <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600"><span>${dstr(R.from)}</span><span>${dstr(R.to)}</span></div>`;
+}
+function ageResultHTML(R, guess){
+  const A = R.age;
+  if (!A || A.age == null) return `<p class="lede">MusicBrainz could not date enough of your albums to work this out.</p>`;
+  const decs = Object.entries(A.decades).sort((x, y) => x[0] - y[0]), mx = Math.max(...decs.map(d => d[1]));
+  const diff = guess == null ? "" : (guess === A.age ? `You guessed it exactly.` : `You guessed ${guess}. Off by ${Math.abs(guess - A.age)}.`);
+  return `<div class="num big rise">${A.age}</div>
+  <p class="lede rise">${diff} Your plays cluster around music released ${A.start} to ${A.end}, which is what someone in their late teens was hearing then.</p>
+  <div class="cols rise" style="height:110px">${decs.map(([d, v]) => `<div class="${+d <= A.end && +d + 9 >= A.start ? "pk" : ""}"><i style="height:${Math.max(2, v / mx * 100)}%"></i><span>${String(d).slice(2)}s</span></div>`).join("")}</div>
+  <p class="note push">Simplified from Spotify's published method. Spotify also compares you with listeners your own age, which Last.fm data cannot do. Based on release years for ${Math.round(A.coverage * 100)}% of your plays (your 75 most played albums, dated through MusicBrainz).</p>`;
+}
+
+let R = null, DEMO = false, ageProgress = [0, 0], revealed = false, guess = null;
+function build(){
+  const s = [];
+  const range = `${dstr(R.from, {month: "short", day: "numeric", year: "numeric"})} to ${dstr(R.to, {month: "short", day: "numeric", year: "numeric"})}`;
+  s.push(`<section class="slide t-ink"><p class="kicker rise">${esc(DEMO ? "Demo listener" : USER)} on Last.fm</p><h2 class="rise" style="font-size:clamp(52px,17vw,84px);color:var(--ac)">Your 365 days, rewound</h2><p class="lede rise">${range}</p><p class="note push">Tap the right side to move on. Tap the left side to go back.</p></section>`);
+
+  s.push(`<section class="slide t-coral"><p class="kicker rise">You pressed play</p><div class="num big rise">${fmt(R.total)}</div><p class="lede rise">times, across ${fmt(R.nArtists)} artists and ${fmt(R.nTracks)} different songs.</p><div id="minBox" style="display:flex;flex-direction:column;gap:10px" class="push">${minutesHTML(R)}</div></section>`);
+
+  const mx = Math.max(1, ...R.months.map(m => m.plays)), b = R.busiest;
+  s.push(`<section class="slide t-paper"><p class="kicker rise">Your listening receipt</p><h2 class="rise">${R.peakMonth ? esc(R.peakMonth.label) + " was your loudest month" : "Month by month"}</h2>
+    <div class="cols rise">${R.months.map(m => `<div class="${m === R.peakMonth ? "pk" : ""}"><i style="height:${Math.max(2, m.plays / mx * 100)}%"></i><span>${m.label[0]}</span></div>`).join("")}</div>
+    <div class="facts rise push">
+      <div><b>${b ? dstr(Date.parse(b[0] + "T12:00:00") / 1000) : "n/a"}</b><span>biggest day, ${b ? fmt(b[1]) : 0} plays</span></div>
+      <div><b>${R.streak} days</b><span>longest daily streak</span></div>
+      <div><b>${hourLabel(R.peakHour)}</b><span>your busiest hour</span></div>
+      <div><b>${DOWS[R.peakDow]}</b><span>your busiest weekday</span></div>
+      <div><b>${R.activeDays}</b><span>days with music</span></div>
+      <div><b>${(R.total / 365).toFixed(1)}</b><span>plays a day on average</span></div>
+    </div></section>`);
+
+  s.push(`<section class="slide t-cobalt"><p class="kicker rise">Your top genres</p><h2 class="rise">What it all sounded like</h2><div id="genBox" class="grow" style="display:flex;flex-direction:column;gap:16px">${genresHTML(R)}</div></section>`);
+
+  s.push(`<section class="slide t-saffron"><p class="kicker rise">Your top songs</p><h2 class="rise">On repeat</h2>${rankList(R.topTracks.slice(0, 5), x => x.artist)}</section>`);
+
+  if (R.journey) { const t = R.topTracks[0], j = R.journey;
+    s.push(`<section class="slide t-ink"><p class="kicker rise">Top song journey</p><h2 class="rise">${esc(t.name)}</h2><p class="lede rise">by ${esc(t.artist)}. ${fmt(t.plays)} plays, week by week.</p>${journeyHTML(R)}
+    <div class="facts rise push"><div><b>${dstr(j.firstPlay)}</b><span>first play in this window</span></div><div><b>${fmt(j.peakPlays)} plays</b><span>peak week, starting ${dstr(j.peakStart)}</span></div></div></section>`); }
+
+  s.push(`<section class="slide t-coral"><p class="kicker rise">Your top albums</p><h2 class="rise">Front to back</h2>${rankList(R.topAlbums.slice(0, 5), x => x.artist)}</section>`);
+
+  s.push(`<section class="slide t-paper"><p class="kicker rise">Your top artists</p><h2 class="rise">The inner circle</h2><ol class="rank noart rise">${R.topArtists.slice(0, 5).map((x, i) => `<li><span class="n">${i + 1}</span><div class="tt"><b>${esc(x.name)}</b></div><span class="c">${fmt(x.plays)} plays</span></li>`).join("")}</ol></section>`);
+
+  if (R.card) { const c = R.card;
+    s.push(`<section class="slide t-cobalt" style="justify-content:center"><p class="kicker rise">Top artist card</p><div class="card rise">${art(c.img, true)}<h2>${esc(c.name)}</h2>
+    <div class="facts"><div><b>${fmt(c.plays)}</b><span>plays</span></div><div><b>${fmt(c.distinct)}</b><span>different songs</span></div><div><b>${c.days}</b><span>days you listened</span></div><div><b>${esc(c.peakMonth)}</b><span>peak month</span></div></div>
+    <p style="font-size:14px"><b>Signature song:</b> ${esc(c.topTrack)} (${fmt(c.topTrackPlays)} plays)</p></div></section>`); }
+
+  s.push(`<section class="slide t-saffron"><p class="kicker rise">Your sound status</p><h2 class="rise" style="font-size:clamp(46px,15vw,72px);color:var(--ac)">${esc(R.status.name)}</h2><p class="lede rise">${esc(R.status.why)}</p><p class="note push">Statuses here are this page's own, based on how your plays are spread across artists.</p></section>`);
+
+  s.push(`<section class="slide t-ink"><p class="kicker rise">Time machine</p><h2 class="rise">Who you were before</h2><div id="tmBox" class="grow" style="display:flex;flex-direction:column;gap:14px;min-height:0">${tmHTML(R)}</div></section>`);
+
+  s.push(`<section class="slide t-coral"><p class="kicker rise">Your listening age</p><div id="ageBox" class="grow" style="display:flex;flex-direction:column;gap:16px">
+    <h2>Age is just a number. Guess yours.</h2>
+    <div class="guess"><div class="num mid" id="gVal">30</div><input type="range" id="gRange" min="12" max="90" value="30" aria-label="Your guess for your listening age">
+    <button class="btn" id="reveal" type="button" style="background:var(--ink);color:var(--paper)" disabled>Reveal</button><p class="note" id="ageStat">Dating your albums.</p></div></div></section>`);
+
+  s.push(`<section class="slide t-paper"><p class="kicker">${esc(DEMO ? "Demo listener" : USER)} · 365 days</p><h2>The whole year on one card</h2>
+    <div class="recap grow">
+      <div><h3>Top artists</h3><ol>${R.topArtists.slice(0, 5).map(x => `<li>${esc(x.name)}</li>`).join("")}</ol></div>
+      <div><h3>Top songs</h3><ol>${R.topTracks.slice(0, 5).map(x => `<li>${esc(x.name)}</li>`).join("")}</ol></div>
+      <div><h3>Scrobbles</h3><div class="v">${fmt(R.total)}</div></div>
+      <div><h3>Minutes</h3><div class="v" id="rMin">${R.minutes == null ? "..." : fmt(R.minutes)}</div></div>
+      <div><h3>Top genre</h3><div class="v" id="rGen" style="font-size:20px">${R.genres?.[0] ? esc(R.genres[0].name) : "..."}</div></div>
+      <div><h3>Listening age</h3><div class="v" id="rAge">${revealed && R.age?.age != null ? R.age.age : "?"}</div></div>
+    </div>
+    <p class="note">Screenshot this slide to share it.</p>
+    <div class="actions"><button class="btn small" id="refresh" type="button" style="background:var(--ink);color:var(--paper)">${DEMO ? "Leave demo" : "Refresh data"}</button>${DEMO ? "" : `<button class="btn ghost small" id="change" type="button">Change account</button>`}</div></section>`);
+
+  const st = $("story");
+  st.innerHTML = s.join("") ;
+  if (DEMO) st.querySelectorAll(".slide").forEach(x => x.insertAdjacentHTML("beforeend", `<span class="demo">Made-up demo data</span>`));
+  const n = st.children.length, tk = $("ticks");
+  tk.innerHTML = Array.from({length: n}, () => "<i></i>").join(""); tk.hidden = false;
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add("on"); const k = [...st.children].indexOf(e.target); [...tk.children].forEach((t, i) => t.classList.toggle("on", i <= k)); }
+  }), {root: st, threshold: 0.6});
+  [...st.children].forEach(x => io.observe(x));
+
+  $("gRange").addEventListener("input", e => { $("gVal").textContent = e.target.value; });
+  $("reveal").addEventListener("click", () => { guess = +$("gRange").value; revealed = true; $("ageBox").innerHTML = ageResultHTML(R, guess); if (R.age?.age != null) $("rAge").textContent = R.age.age; });
+  $("refresh").addEventListener("click", () => { LS.del("sr_cache"); if (DEMO) location.reload(); else run(true); });
+  $("change")?.addEventListener("click", () => { LS.del("sr_cache"); LS.del("sr_auth"); location.reload(); });
+  updateAge();
+}
+function updateAge(){
+  const btn = $("reveal"); if (!btn) return;
+  if (R.age) { btn.disabled = false; $("ageStat").textContent = "Ready when you are."; }
+  else $("ageStat").textContent = ageProgress[1] ? `Dating your albums, ${ageProgress[0]} of ${ageProgress[1]}. About ${Math.ceil((ageProgress[1] - ageProgress[0]) * 1.3)} seconds left.` : "Dating your albums.";
+}
+function refreshBoxes(){
+  if (!R || !$("minBox")) return;
+  $("minBox").innerHTML = minutesHTML(R); $("genBox").innerHTML = genresHTML(R); $("tmBox").innerHTML = tmHTML(R);
+  if (R.minutes != null) $("rMin").textContent = fmt(R.minutes);
+  if (R.genres?.[0]) $("rGen").textContent = R.genres[0].name;
+  updateAge();
+}
+function go(dir){ const st = $("story"); st.scrollBy({left: dir * st.clientWidth, behavior: "smooth"}); }
+$("story").addEventListener("click", e => {
+  if (e.target.closest("button,a,input,.tm")) return;
+  const r = $("story").getBoundingClientRect(); go((e.clientX - r.left) < r.width * 0.3 ? -1 : 1);
+});
+document.addEventListener("keydown", e => { if ($("story").hidden || e.target.matches("input")) return; if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); });
+
+/* ---------- flow ---------- */
+function show(id){ for (const k of ["setup", "loading", "story"]) $(k).hidden = k !== id; if (id !== "story") $("ticks").hidden = true; }
+function fail(msg){ show("setup"); $("err").textContent = msg; $("err").hidden = false; }
+async function run(force){
+  revealed = false; guess = null; ageProgress = [0, 0];
+  const cached = !force && LS.get("sr_cache");
+  if (cached && cached.user === USER && Date.now() / 1000 - cached.R.to < 6 * 3600 && cached.R.age) { R = cached.R; show("story"); build(); return; }
+  show("loading"); $("loadBar").style.width = "2%"; $("loadText").textContent = "Finding your profile.";
+  try {
+    const info = await lfm("user.getinfo", {user: USER});
+    const registered = +(info.user?.registered?.unixtime || info.user?.registered?.["#text"] || 0);
+    const to = Math.floor(Date.now() / 1000), from = to - YEAR;
+    const sc = await fetchScrobbles(from, to, (d, n) => { $("loadBar").style.width = (d / n * 100) + "%"; $("loadText").textContent = `Page ${d} of ${n}. Up to 1,000 plays a page.`; });
+    if (!sc.length) return fail("Last.fm has no scrobbles for that account in the last 365 days.");
+    R = analyze(sc, from, to);
+    show("story"); build(); $("story").scrollTo({left: 0});
+    const mine = R;
+    await Promise.all([
+      addDurations(mine).then(refreshBoxes), addGenres(mine).then(refreshBoxes), addTimeMachine(mine, registered).then(refreshBoxes),
+      addAge(mine, (d, n) => { if (mine === R) { ageProgress = [d, n]; updateAge(); } }).then(refreshBoxes)
+    ]);
+    LS.set("sr_cache", {user: USER, R: mine});
+  } catch (e) { fail(explain(e)); }
+}
+$("form").addEventListener("submit", e => {
+  e.preventDefault(); $("err").hidden = true;
+  USER = $("user").value.trim(); KEY = $("key").value.trim();
+  if (!/^[0-9a-f]{32}$/i.test(KEY)) return fail("A Last.fm API key is 32 letters and digits. Check what you pasted.");
+  LS.set("sr_auth", {user: USER, key: KEY}); run(false);
+});
+$("demoBtn").addEventListener("click", () => {
+  DEMO = true; const to = Math.floor(Date.now() / 1000), from = to - YEAR;
+  R = analyze(demoScrobbles(from, to), from, to); demoEnrich(R); show("story"); build();
+});
+const auth = LS.get("sr_auth");
+if (auth?.user && auth?.key) { USER = auth.user; KEY = auth.key; $("user").value = USER; $("key").value = KEY; run(false); }
+</script>
+</body>
+</html>
